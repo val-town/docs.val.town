@@ -177,3 +177,5 @@ An adjacent category of tools worth mentioning are in-browser code editors. Thes
 > If you'd like to contribute a guide for your own service to the list below, edit [this page](https://github.com/val-town/docs.val.town/edit/main/pages/migration/where-to-migrate.md) and open a PR.
 
 - [Migrate to Easel.sh](https://www.easel.sh/docs/migration/val-town)
+- [Migrate a stateless HTTP val to Gregale with Bun and Hono](https://gregale.dev/articles/migrate-val-town-http-to-gregale)
+- [Move a public Streamable HTTP MCP server to Gregale](https://gregale.dev/articles/migrate-val-town-mcp-server-to-gregale)
