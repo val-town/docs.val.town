@@ -177,3 +177,43 @@ An adjacent category of tools worth mentioning are in-browser code editors. Thes
 > If you'd like to contribute a guide for your own service to the list below, edit [this page](https://github.com/val-town/docs.val.town/edit/main/pages/migration/where-to-migrate.md) and open a PR.
 
 - [Migrate to Easel.sh](https://www.easel.sh/docs/migration/val-town)
+
+
+### Migrate a server-to-server HTTP val to Google Cloud Run
+
+Use this approach when you control the calling server. Keep the public form on your site and move its HTTP handler to a private Node.js service. An incoming email val still needs a mail receiver to trigger the service.
+
+**1. Check the request format.** Save a synthetic example of the method, path, JSON body and expected response. List the val’s secrets, storage and side effects. Replace `Deno.env.get` with `process.env` and move secrets to [Secret Manager](https://cloud.google.com/run/docs/configuring/services/secrets).
+
+**2. Start with a harmless handler.** In an empty directory, run `npm init -y` and `npm pkg set scripts.start="node server.mjs"`. Save this as `server.mjs`. The example echoes an ID to test delivery before enabling writes or email.
+
+```js
+import { createServer } from 'node:http'
+import { json } from 'node:stream/consumers'
+
+createServer(async (req, res) => {
+  if (req.method !== 'POST') return res.writeHead(405, { Allow: 'POST' }).end()
+  try {
+    const { id } = await json(req)
+    if (typeof id !== 'string' || !id) return res.writeHead(400).end()
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ id }))
+  } catch {
+    res.writeHead(400).end()
+  }
+}).listen(Number(process.env.PORT || 8080), '0.0.0.0')
+```
+
+**3. Deploy and test.** Follow the [Cloud Run setup steps](https://cloud.google.com/run/docs/quickstarts/build-and-deploy/deploy-nodejs-service) for billing, APIs and build permissions. Select your project in the gcloud CLI. Choose a new service name and a region near your data. Check build and image storage costs, even if the service scales to zero.
+
+```sh
+gcloud run deploy val-demo --source . --region us-central1 --no-allow-unauthenticated
+url=$(gcloud run services describe val-demo --region us-central1 --format='value(status.url)')
+curl -i -H 'Content-Type: application/json' -d '{"id":"demo-1"}' "$url"
+curl -i -H "Authorization: Bearer $(gcloud auth print-identity-token)" \
+  -H 'Content-Type: application/json' -d '{"id":"demo-1"}' "$url"
+```
+
+Expect the anonymous request to fail and the authorized request to return HTTP 200 with `{"id":"demo-1"}`. Your test account needs permission to invoke the service. For production, grant the calling identity Cloud Run Invoker on this service and [send a Google-signed ID token](https://cloud.google.com/run/docs/authenticating/service-to-service) with the service URL as the audience. Keep tokens on the server.
+
+**4. Switch the caller.** Replace the echo with your handler, redeploy and sync stored data before switching traffic. For email, save a stable event ID and track each recipient separately in durable storage. Claim each send atomically, mark success after delivery acceptance and review uncertain outcomes before retrying. Submit the same synthetic event twice and check for one message per intended recipient. Update the [webhook URL directly](https://docs.val.town/migration/redirects). A redirect alone adds neither credentials nor missing request fields.
